@@ -603,6 +603,13 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ignite); box-shadow: 0 0 0 4px rgba(255, 77, 0, .15) }
         textarea { min-height: 110px; resize: vertical }
         .form-note { font-size: 12px; color: rgba(255, 255, 255, .4) }
+
+        .mail-fallback { margin-top: 16px; padding: 16px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; background: rgba(0, 0, 0, .22) }
+        .mail-fallback[hidden] { display: none }
+        .mail-intro { margin: 0 0 12px; font-size: 13px; color: rgba(255, 255, 255, .7); text-align: center }
+        .mail-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px }
+        .mail-option { padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .06); color: #fff; font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; transition: all .25s }
+        .mail-option:hover { background: var(--ignite); border-color: var(--ignite) }
         .form-feedback { font-size: 14px; min-height: 0 }
         .form-feedback.success { color: #9cff6b }
         .form-feedback.error { color: #ff6b6b }
@@ -1166,10 +1173,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                     </div>
                 </div>
                 <form id="contactForm">
-                    <!-- Web3Forms: replace YOUR_ACCESS_KEY_HERE with your key from web3forms.com -->
-                    <input type="hidden" name="access_key" value="YOUR_ACCESS_KEY_HERE">
-                    <!-- Spam trap: leave hidden -->
-                    <input type="checkbox" name="botcheck" style="display:none" tabindex="-1" autocomplete="off">
                     <div><label for="fname">Your name</label><input id="fname" name="name" required autocomplete="name"
                             placeholder="Your name"></div>
                     <div><label for="femail">Your email</label><input id="femail" name="email" type="email" required
@@ -1187,8 +1190,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                     <div><label for="fmsg">About your project</label><textarea id="fmsg" name="message" required
                             placeholder="Tell me what you want to build..."></textarea></div>
                     <button class="btn-primary" type="submit">Send Message →</button>
-                    <p class="form-feedback" id="formFeedback" role="status" aria-live="polite"></p>
-                    <p class="form-note">I usually reply within 24 hours.</p>
+                    <div class="mail-fallback" id="mailFallback" hidden aria-live="polite"></div>
+                    <p class="form-note">This opens your email app with the message ready to send.</p>
                 </form>
             </div>
         </div>
@@ -1406,48 +1409,65 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                 });
             }
 
-            /* contact form -> Web3Forms (sends straight to your inbox, no email app needed) */
+            /* contact form -> opens the visitor's email app (with web-mail fallbacks) */
+
+            function openEmail(to, subject, body) {
+                var s = encodeURIComponent(subject), b = encodeURIComponent(body), t = encodeURIComponent(to);
+                var links = {
+                    mailto: 'mailto:' + to + '?subject=' + s + '&body=' + b,
+                    gmail: 'https://mail.google.com/mail/?view=cm&fs=1&to=' + t + '&su=' + s + '&body=' + b,
+                    outlook: 'https://outlook.live.com/mail/0/deeplink/compose?to=' + t + '&subject=' + s + '&body=' + b,
+                    yahoo: 'https://compose.mail.yahoo.com/?to=' + t + '&subject=' + s + '&body=' + b
+                };
+
+                /* 1) open the visitor's default email app with everything filled in */
+                window.location.href = links.mailto;
+
+                /* 2) also show web-mail buttons, for devices with no email app set up */
+                var box = document.getElementById('mailFallback');
+                box.innerHTML = '';
+                box.hidden = false;
+
+                var intro = document.createElement('p');
+                intro.className = 'mail-intro';
+                intro.textContent = "Email app didn't open? Send your message with:";
+                box.appendChild(intro);
+
+                var row = document.createElement('div');
+                row.className = 'mail-options';
+                [['Gmail', links.gmail], ['Outlook', links.outlook], ['Yahoo', links.yahoo]].forEach(function (o) {
+                    var a = document.createElement('a');
+                    a.href = o[1];
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    a.className = 'mail-option';
+                    a.textContent = o[0];
+                    row.appendChild(a);
+                });
+
+                var copy = document.createElement('button');
+                copy.type = 'button';
+                copy.className = 'mail-option';
+                copy.textContent = 'Copy message';
+                copy.addEventListener('click', function () {
+                    var text = 'To: ' + to + '\nSubject: ' + subject + '\n\n' + body;
+                    function done() { copy.textContent = 'Copied \u2713'; }
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy your message:', text); });
+                    } else {
+                        window.prompt('Copy your message:', text);
+                    }
+                });
+                row.appendChild(copy);
+                box.appendChild(row);
+            }
+
             $('#contactForm').addEventListener('submit', function (e) {
                 e.preventDefault();
                 var f = e.target;
-                var btn = f.querySelector('button[type="submit"]');
-                var fb = $('#formFeedback');
-                var btnText = btn.textContent;
-
-                var data = new FormData(f);
-                data.append('subject', 'NumyHub enquiry: ' + f.service.value);
-                data.append('from_name', 'NumyHub Website');
-
-                btn.disabled = true;
-                btn.textContent = 'Sending...';
-                fb.className = 'form-feedback';
-                fb.textContent = '';
-
-                fetch('https://api.web3forms.com/submit', {
-                    method: 'POST',
-                    headers: { Accept: 'application/json' },
-                    body: data
-                })
-                    .then(function (res) {
-                        return res.json().then(function (result) { return { ok: res.ok, result: result }; });
-                    })
-                    .then(function (r) {
-                        if (r.ok && r.result.success) {
-                            fb.textContent = "Message sent! I'll get back to you soon.";
-                            fb.classList.add('success');
-                            f.reset();
-                        } else {
-                            throw new Error(r.result.message || 'Something went wrong.');
-                        }
-                    })
-                    .catch(function () {
-                        fb.textContent = "Couldn't send your message. Please email numypie1782@gmail.com directly.";
-                        fb.classList.add('error');
-                    })
-                    .then(function () {
-                        btn.disabled = false;
-                        btn.textContent = btnText;
-                    });
+                var subject = 'NumyHub enquiry: ' + f.service.value;
+                var body = 'Name: ' + f.name.value + '\nEmail: ' + f.email.value + '\nService: ' + f.service.value + '\n\n' + f.message.value;
+                openEmail('numypie1782@gmail.com', subject, body);
             });
 
             /* if a template image fails to load, show a styled placeholder instead of a blank box */
