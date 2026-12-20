@@ -603,6 +603,10 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ignite); box-shadow: 0 0 0 4px rgba(255, 77, 0, .15) }
         textarea { min-height: 110px; resize: vertical }
         .form-note { font-size: 12px; color: rgba(255, 255, 255, .4) }
+        .form-feedback { font-size: 14px; min-height: 0 }
+        .form-feedback.success { color: #9cff6b }
+        .form-feedback.error { color: #ff6b6b }
+        button[type="submit"]:disabled { opacity: .6; cursor: not-allowed }
 
         /* ---- footer ---- */
         footer {
@@ -830,8 +834,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                                     offer</small></div>
                         </div>
 
-                        <a class="offer-cta"
-                            href="mailto:numypie1782@gmail.com?subject=I%20want%20the%20%E2%82%B93000%20Web%20%2B%20Video%20Offer">Claim
+                        <a class="offer-cta" id="offerCta" href="#start">Claim
                             My Spot <span class="arr">→</span></a>
                         <p class="offer-foot">⚡ Replies within 24 hours · No payment until we agree the plan</p>
                     </div>
@@ -1163,8 +1166,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                     </div>
                 </div>
                 <form id="contactForm">
+                    <!-- Web3Forms: replace YOUR_ACCESS_KEY_HERE with your key from web3forms.com -->
+                    <input type="hidden" name="access_key" value="YOUR_ACCESS_KEY_HERE">
+                    <!-- Spam trap: leave hidden -->
+                    <input type="checkbox" name="botcheck" style="display:none" tabindex="-1" autocomplete="off">
                     <div><label for="fname">Your name</label><input id="fname" name="name" required autocomplete="name"
                             placeholder="Your name"></div>
+                    <div><label for="femail">Your email</label><input id="femail" name="email" type="email" required
+                            autocomplete="email" placeholder="you@example.com"></div>
                     <div><label for="fservice">I need</label>
                         <select id="fservice" name="service">
                             <option>Website Design</option>
@@ -1178,7 +1187,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                     <div><label for="fmsg">About your project</label><textarea id="fmsg" name="message" required
                             placeholder="Tell me what you want to build..."></textarea></div>
                     <button class="btn-primary" type="submit">Send Message →</button>
-                    <p class="form-note">This opens your email app with the message ready to send.</p>
+                    <p class="form-feedback" id="formFeedback" role="status" aria-live="polite"></p>
+                    <p class="form-note">I usually reply within 24 hours.</p>
                 </form>
             </div>
         </div>
@@ -1387,13 +1397,57 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                 });
             }
 
-            /* contact form -> mailto */
+            /* "Claim My Spot" -> scroll to the form with the offer pre-filled */
+            var offerCta = $('#offerCta');
+            if (offerCta) {
+                offerCta.addEventListener('click', function () {
+                    var msg = $('#fmsg');
+                    if (msg && !msg.value.trim()) msg.value = 'I want the \u20B93000 Web + Video Offer.';
+                });
+            }
+
+            /* contact form -> Web3Forms (sends straight to your inbox, no email app needed) */
             $('#contactForm').addEventListener('submit', function (e) {
                 e.preventDefault();
                 var f = e.target;
-                var subject = 'NumyHub enquiry: ' + f.service.value;
-                var body = 'Name: ' + f.name.value + '\nService: ' + f.service.value + '\n\n' + f.message.value;
-                window.location.href = 'mailto:numypie1782@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+                var btn = f.querySelector('button[type="submit"]');
+                var fb = $('#formFeedback');
+                var btnText = btn.textContent;
+
+                var data = new FormData(f);
+                data.append('subject', 'NumyHub enquiry: ' + f.service.value);
+                data.append('from_name', 'NumyHub Website');
+
+                btn.disabled = true;
+                btn.textContent = 'Sending...';
+                fb.className = 'form-feedback';
+                fb.textContent = '';
+
+                fetch('https://api.web3forms.com/submit', {
+                    method: 'POST',
+                    headers: { Accept: 'application/json' },
+                    body: data
+                })
+                    .then(function (res) {
+                        return res.json().then(function (result) { return { ok: res.ok, result: result }; });
+                    })
+                    .then(function (r) {
+                        if (r.ok && r.result.success) {
+                            fb.textContent = "Message sent! I'll get back to you soon.";
+                            fb.classList.add('success');
+                            f.reset();
+                        } else {
+                            throw new Error(r.result.message || 'Something went wrong.');
+                        }
+                    })
+                    .catch(function () {
+                        fb.textContent = "Couldn't send your message. Please email numypie1782@gmail.com directly.";
+                        fb.classList.add('error');
+                    })
+                    .then(function () {
+                        btn.disabled = false;
+                        btn.textContent = btnText;
+                    });
             });
 
             /* if a template image fails to load, show a styled placeholder instead of a blank box */
