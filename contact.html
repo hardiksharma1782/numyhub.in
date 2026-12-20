@@ -615,6 +615,14 @@
             text-align: center;
         }
 
+
+        .mail-fallback { margin-top: 16px; padding: 16px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; background: rgba(0, 0, 0, .22) }
+        .mail-fallback[hidden] { display: none }
+        .mail-intro { margin: 0 0 12px; font-size: 13px; color: rgba(255, 255, 255, .7); text-align: center }
+        .mail-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px }
+        .mail-option { padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .06); color: #fff; font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; transition: all .25s }
+        .mail-option:hover { background: var(--orange); border-color: var(--orange) }
+
         /* Bottom cards */
 
         .availability {
@@ -1287,11 +1295,6 @@
                 <!-- Contact form -->
                 <form class="contact-form reveal" id="contactForm">
 
-                    <!-- Web3Forms: replace YOUR_ACCESS_KEY_HERE with your key from web3forms.com -->
-                    <input type="hidden" name="access_key" value="YOUR_ACCESS_KEY_HERE">
-                    <!-- Spam trap: leave hidden -->
-                    <input type="checkbox" name="botcheck" style="display:none" tabindex="-1" autocomplete="off">
-
                     <div class="form-header">
                         <h3 class="form-heading">Send a message</h3>
                         <span class="form-status">● ONLINE</span>
@@ -1342,10 +1345,10 @@
                         Send message ↗
                     </button>
 
-                    <p class="form-feedback" id="formFeedback" role="status" aria-live="polite"></p>
+                    <div class="mail-fallback" id="mailFallback" hidden aria-live="polite"></div>
 
                     <p class="form-note">
-                        I usually reply within 24 hours.
+                        This opens your email app with your message ready to send.
                     </p>
 
                 </form>
@@ -1530,49 +1533,71 @@
             revealObserver.observe(element);
         });
 
-        /* Contact form (Web3Forms) */
-        const formFeedback = document.getElementById("formFeedback");
-        const submitButton = contactForm.querySelector(".submit-button");
+        /* Contact form -> opens the visitor's email app (with web-mail fallbacks) */
 
-        contactForm.addEventListener("submit", async (event) => {
+        function openEmail(to, subject, body) {
+            var s = encodeURIComponent(subject), b = encodeURIComponent(body), t = encodeURIComponent(to);
+            var links = {
+                mailto: 'mailto:' + to + '?subject=' + s + '&body=' + b,
+                gmail: 'https://mail.google.com/mail/?view=cm&fs=1&to=' + t + '&su=' + s + '&body=' + b,
+                outlook: 'https://outlook.live.com/mail/0/deeplink/compose?to=' + t + '&subject=' + s + '&body=' + b,
+                yahoo: 'https://compose.mail.yahoo.com/?to=' + t + '&subject=' + s + '&body=' + b
+            };
+
+            /* 1) open the visitor's default email app with everything filled in */
+            window.location.href = links.mailto;
+
+            /* 2) also show web-mail buttons, for devices with no email app set up */
+            var box = document.getElementById('mailFallback');
+            box.innerHTML = '';
+            box.hidden = false;
+
+            var intro = document.createElement('p');
+            intro.className = 'mail-intro';
+            intro.textContent = "Email app didn't open? Send your message with:";
+            box.appendChild(intro);
+
+            var row = document.createElement('div');
+            row.className = 'mail-options';
+            [['Gmail', links.gmail], ['Outlook', links.outlook], ['Yahoo', links.yahoo]].forEach(function (o) {
+                var a = document.createElement('a');
+                a.href = o[1];
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.className = 'mail-option';
+                a.textContent = o[0];
+                row.appendChild(a);
+            });
+
+            var copy = document.createElement('button');
+            copy.type = 'button';
+            copy.className = 'mail-option';
+            copy.textContent = 'Copy message';
+            copy.addEventListener('click', function () {
+                var text = 'To: ' + to + '\nSubject: ' + subject + '\n\n' + body;
+                function done() { copy.textContent = 'Copied \u2713'; }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy your message:', text); });
+                } else {
+                    window.prompt('Copy your message:', text);
+                }
+            });
+            row.appendChild(copy);
+            box.appendChild(row);
+        }
+
+        contactForm.addEventListener("submit", (event) => {
             event.preventDefault();
 
-            const formData = new FormData(contactForm);
-            const name = formData.get("name");
-            const project = formData.get("project");
+            const name = document.getElementById("name").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const project = document.getElementById("project").value;
+            const message = document.getElementById("message").value.trim();
 
-            formData.append("subject", `${project} enquiry from ${name}`);
-            formData.append("from_name", "NumyHub Contact Page");
+            const subject = `${project} enquiry from ${name}`;
+            const body = `Hello Azad,\n\nName: ${name}\nEmail: ${email}\nProject type: ${project}\n\nMessage:\n${message}\n\nSent from the NumyHub contact page.`;
 
-            submitButton.disabled = true;
-            submitButton.textContent = "Sending...";
-            formFeedback.className = "form-feedback";
-            formFeedback.textContent = "";
-
-            try {
-                const response = await fetch("https://api.web3forms.com/submit", {
-                    method: "POST",
-                    headers: { Accept: "application/json" },
-                    body: formData
-                });
-
-                const result = await response.json();
-
-                if (response.ok && result.success) {
-                    formFeedback.textContent = "Message sent! I'll get back to you soon.";
-                    formFeedback.classList.add("success");
-                    contactForm.reset();
-                } else {
-                    throw new Error(result.message || "Something went wrong.");
-                }
-            } catch (error) {
-                formFeedback.textContent =
-                    "Couldn't send your message. Please email numypie1782@gmail.com directly.";
-                formFeedback.classList.add("error");
-            } finally {
-                submitButton.disabled = false;
-                submitButton.textContent = "Send message ↗";
-            }
+            openEmail("numypie1782@gmail.com", subject, body);
         });
     </script>
 
